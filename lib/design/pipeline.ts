@@ -38,8 +38,8 @@ export async function realizeDesign(parsed: ParseResult): Promise<DesignDraft> {
   let volumeMl: number | null = null;
   let cutAreaCm2: number | null = null;
   let minutes = 20;
-  if (directed.process === "laser" && PLATE_TEMPLATES.has(directed.templateId)) {
-    cutAreaCm2 = round2(plateArea(directed) / 100);
+  if (directed.process === "laser" && (PLATE_TEMPLATES.has(directed.templateId) || directed.templateId === "scene")) {
+    cutAreaCm2 = round2((directed.templateId === "scene" ? bbox.x * bbox.y : plateArea(directed)) / 100);
     minutes = Math.max(6, Math.round(5 + cutAreaCm2 * 0.045 + String(directed.params.text ?? "").length * 0.12));
   } else if (directed.process === "resin") {
     volumeMl = round2(built.volumeMm3 / 1000);
@@ -72,12 +72,15 @@ export async function realizeDesign(parsed: ParseResult): Promise<DesignDraft> {
 
   const notes = await printability(directed.process, bbox, directed);
 
+  const sceneTitle = directed.templateId === "scene" ? String(directed.params.title || "Custom design") : CATALOG[directed.templateId].title;
+  const context =
+    directed.templateId === "scene" ? String(directed.params.context || "") : (CATALOG[directed.templateId].context ?? "");
   return {
     templateId: directed.templateId,
-    title: CATALOG[directed.templateId].title,
+    title: sceneTitle,
     process: directed.process,
     processReason: directed.processReason,
-    params: { ...directed.params, context: CATALOG[directed.templateId].context ?? "" },
+    params: { ...directed.params, context },
     materialId: material.id,
     svgSource: built.svg,
     stl: built.stl,
@@ -93,7 +96,7 @@ export async function realizeDesign(parsed: ParseResult): Promise<DesignDraft> {
 }
 
 function directTemplate(parsed: ParseResult): ParseResult {
-  if (parsed.process === "laser" && !PLATE_TEMPLATES.has(parsed.templateId)) {
+  if (parsed.process === "laser" && !PLATE_TEMPLATES.has(parsed.templateId) && parsed.templateId !== "scene") {
     const meta = CATALOG[parsed.templateId];
     const primary = parsed.params[meta.primaryParam];
     const text = `${meta.title}${primary ? ` · ${primary} mm` : ""}`;
@@ -135,7 +138,7 @@ async function buildGeometry(parsed: ParseResult): Promise<{
   }
 
   const mesh = buildSolid(parsed.templateId, parsed.params);
-  const scad = await maybeOpenscad(parsed.templateId, parsed.params);
+  const scad = parsed.templateId === "scene" ? null : await maybeOpenscad(parsed.templateId, parsed.params);
   const stl = scad ?? toSTL(mesh);
   const bounds = meshBounds(mesh);
   const volume = scad ? Math.max(meshVolumeMm3(mesh), stlVolume(scad)) : meshVolumeMm3(mesh);
@@ -189,6 +192,11 @@ async function printability(process: Process, bbox: { x: number; y: number; z: n
     ? `Fits ${online.map((machine) => machine.name).join(", ")}.`
     : "No online machine of this type has a bed that fits this part.";
   const size = `${bbox.x} × ${bbox.y} × ${bbox.z} mm.`;
+  if (parsed.templateId === "scene") {
+    const note = String(parsed.params.note || "").trim();
+    const disclaimer = String(parsed.params.disclaimer || "").trim();
+    return [size, fit, note, disclaimer].filter(Boolean).join(" ");
+  }
   if (parsed.templateId === "gopro_mount") {
     return `${size} ${fit} Slide-on collar with 0.6 mm clearance around a ${parsed.params.bar_diameter_mm} mm bar.`;
   }
@@ -213,6 +221,11 @@ export function bedFits(
 }
 
 function leadFor(parsed: ParseResult): string {
+  if (parsed.templateId === "scene") {
+    const lead = String(parsed.params.lead || "I'll make this from the shapes in your note.");
+    const disclaimer = String(parsed.params.disclaimer || "").trim();
+    return disclaimer ? `${lead} ${disclaimer}` : lead;
+  }
   if (parsed.templateId === "gopro_mount") {
     return `I'll design a slide-on collar for a ${parsed.params.bar_diameter_mm} mm bar, with a short arm and a three-finger camera plate.`;
   }
@@ -278,7 +291,7 @@ export function assistantMessage(draft: DesignDraft): string {
     draft.processReason,
     "",
     `Quote ${usd(draft.price.quoteAmount)} · ${qty} · ${draft.estimatedMinutes} min.`,
-    "Open the model to orbit it. The quote lists every assumption.",
+    "Open the model to orbit it. Tell me what to change — the words, the size, or the process — and I'll revise it.",
   ].join("\n");
 }
 

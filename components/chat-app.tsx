@@ -12,6 +12,7 @@ type Msg = { id: string; role: string; content: string; job_id: string | null };
 const SUGGESTIONS = [
   "GoPro mount for a 32mm bike handlebar",
   "walnut-look nameplate for Ross Fab Club",
+  "a logo for my coffee shop called Nova Brew",
   "28mm wizard miniature",
 ];
 
@@ -93,7 +94,7 @@ export function ChatApp({
               <span className="mt-2 block bg-gradient-to-r from-cyan via-white to-fuchsia-300 bg-clip-text text-transparent">Watch it get a price.</span>
             </h1>
             <p className="mt-4 max-w-lg text-sm leading-relaxed text-muted sm:text-base">
-              FDM for functional parts, resin for fine detail, laser for anything flat. Tell the shop what you need in plain English.
+              Logos, keychains, stands, figurines, and functional parts. The shop picks FDM, resin, or laser and prices a real file.
             </p>
             <div className="relative mx-auto mt-8 hidden h-56 max-w-md sm:block">
               <div className="orbit-spin absolute left-1/2 top-1/2 h-44 w-44 -translate-x-1/2 -translate-y-1/2 rounded-full border border-cyan/20" />
@@ -221,7 +222,7 @@ export function ChatApp({
             id="prompt"
             value={text}
             rows={2}
-            placeholder="A mount, a nameplate, a miniature…"
+            placeholder="A logo, a keychain, a mount, a figurine…"
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {

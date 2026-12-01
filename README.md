@@ -64,8 +64,11 @@ Edit a design from the 3D page (“make it 40mm”) and it regenerates.
 | `DESIGN_WEBHOOK_URL` | no | `job.created` POST target. Empty = local design fallback. |
 | `SCHEDULE_WEBHOOK_URL` | no | `job.accepted` and `job.failed` POST target. Empty = local scheduler. |
 | `APP_BASE_URL` | no | Origin written into `callback.url`. Defaults to `http://localhost:3000`. |
-| `XAI_API_KEY` | no | xAI / Grok key for process picking and prompt parsing. `GROK_API_KEY` is an alias. |
-| `XAI_MODEL` | no | Defaults to `grok-3-latest`. |
+| `XAI_API_KEY` | no | Direct xAI key when the AI Gateway is not used. `GROK_API_KEY` is an alias. Empty uses the built-in designer. |
+| `XAI_MODEL` | no | Direct xAI model. Defaults to `grok-3-latest`. |
+| `AI_GATEWAY_API_KEY` | no | AI Gateway key for local runs. Vercel deployments authenticate with OIDC and do not need this. |
+| `LAYERLINE_MODEL` | no | AI Gateway model id. Defaults to `google/gemini-3.5-flash`. |
+| `LAYERLINE_DISABLE_GATEWAY` | no | Set to `1` to skip the AI Gateway. |
 | `PRINTER_BRIDGE_MODE` | no | `simulated` (default) or `live`. Live slices and uploads; simulated never calls a printer. |
 | `SLICER_BIN` | no | PrusaSlicer or OrcaSlicer binary. Empty searches PATH. |
 | `SLICER_PROFILE` | no | Extra slicer ini loaded after the generated bed profile. |

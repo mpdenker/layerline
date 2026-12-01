@@ -11,9 +11,11 @@ import { finishJob, startJob } from "../lib/jobs/staff";
 import { applyDesignCallback } from "../lib/webhooks/apply";
 import { webhookAuthorized } from "../lib/auth";
 import { buildJobCreated, buildSchedulePayload } from "../lib/webhooks/payloads";
+import { runDesignJobs, runDesignTests } from "./designs";
 import { runWorkflow2Tests } from "./workflow2";
 
 async function main() {
+await runDesignTests();
 
 const pla = {
   id: "pla",
@@ -178,6 +180,8 @@ assert.ok((nameplate.quoteAmount ?? 0) >= 12);
 
 const unauthorized = await applyDesignCallback("missing", { event_id: "evt_nope" });
 assert.equal(unauthorized.statusCode, 404);
+
+await runDesignJobs();
 
 await runWorkflow2Tests();
 

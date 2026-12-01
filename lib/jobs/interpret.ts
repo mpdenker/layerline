@@ -1,5 +1,7 @@
 import { CATALOG, isTemplateId, type Process, type TemplateId } from "../design/catalog";
-import { maybeGrok } from "../design/grok";
+import { buildSolid } from "../design/build";
+import { maybeDesign } from "../design/llm";
+import { meshVolumeMm3 } from "../design/mesh";
 import { applyTweak, isTweak, parsePrompt, reasonFor, type ParseResult } from "../design/parse";
 import { asParams } from "../format";
 
@@ -27,11 +29,21 @@ export async function interpretPrompt(input: {
   }
 
   const rules = parsePrompt(input.prompt, override);
-  if (rules.generic && !override) {
-    const grok = await maybeGrok(input.prompt, override);
-    if (grok) return grok;
+  if (rules.templateId === "scene" || rules.generic) {
+    const designed = await maybeDesign(input.prompt, override);
+    if (designed && designed.templateId !== "scene") return designed;
+    if (designed?.templateId === "scene" && solidEnough(designed.params)) return designed;
   }
   return rules;
+}
+
+function solidEnough(params: Record<string, string | number>): boolean {
+  try {
+    const mesh = buildSolid("scene", params);
+    return mesh.positions.length > 90 && meshVolumeMm3(mesh) > 40;
+  } catch {
+    return false;
+  }
 }
 
 export function prepareRevision(

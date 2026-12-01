@@ -10,6 +10,9 @@ process.env.SCHEDULE_WEBHOOK_URL = "";
 process.env.PRINTER_BRIDGE_MODE = "simulated";
 delete process.env.XAI_API_KEY;
 delete process.env.GROK_API_KEY;
+delete process.env.AI_GATEWAY_API_KEY;
+delete process.env.VERCEL_OIDC_TOKEN;
+process.env.LAYERLINE_DISABLE_GATEWAY = "1";
 
 rmSync("/tmp/layerline-test.db", { force: true });
 execSync("npx prisma db push --skip-generate --accept-data-loss", {

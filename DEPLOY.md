@@ -36,9 +36,13 @@ Run it twice. One value is `STAFF_PASSWORD`, the other is `LAYERLINE_WEBHOOK_SEC
 | `SEED_ON_BUILD` | Leave unset or set `1`. The build inserts demo materials and machines that are not already there. Set `0` to skip the seed entirely. Either way, seed never updates or deletes existing rows and never touches jobs. |
 | `DESIGN_WEBHOOK_URL` | Leave empty until a Grok Bot routine exists. Empty runs the in-process design fallback, which is what produces the quote on Vercel. |
 | `SCHEDULE_WEBHOOK_URL` | Leave empty for the same reason. Empty runs the in-process scheduler. |
-| `XAI_API_KEY` | Optional. Empty uses the keyword parser, which covers the demo prompts. `GROK_API_KEY` is an alias. |
+| `XAI_API_KEY` | Optional. Direct xAI key used when the AI Gateway is not available. `GROK_API_KEY` is an alias. Empty falls back to the built-in designer, which covers logos, signs, keychains, stands, figurines, and the demo prompts. |
+| `XAI_MODEL` | Optional. Model for the direct xAI call. Defaults to `grok-3-latest`. |
+| `AI_GATEWAY_API_KEY` | Optional off Vercel. On Vercel, the AI SDK uses OIDC (`VERCEL_OIDC_TOKEN`, injected automatically) and no extra key is required. Set this for local Gateway calls. |
+| `LAYERLINE_MODEL` | Optional. AI Gateway model id, default `google/gemini-3.5-flash`. Use an id from `https://ai-gateway.vercel.sh/v1/models`. |
+| `LAYERLINE_DISABLE_GATEWAY` | Optional. Set to `1` to skip the AI Gateway and use `XAI_API_KEY` or the built-in designer. |
 
-`SLICER_BIN`, `SLICER_PROFILE`, `PRUSALINK_STORAGE`, and `XAI_MODEL` are optional and unused while the bridge is simulated.
+`SLICER_BIN`, `SLICER_PROFILE`, and `PRUSALINK_STORAGE` are optional and unused while the bridge is simulated.
 
 Apply the same values to Production and, if previews share the database, to Preview. A preview that points at production will share jobs and machines with production.
 
@@ -56,7 +60,11 @@ Redeploying is safe. Tables stay. A machine you set offline stays offline. Jobs 
 
 ## Design and quote without OpenSCAD
 
-`LAYERLINE_DISABLE_OPENSCAD=1` makes `lib/design/openscad.ts` return immediately. `lib/design/pipeline.ts` then stores the pure-JS STL (or the SVG plate for laser) and prices it from the materials table. The two demo prompts still resolve with the keyword parser when `XAI_API_KEY` is empty:
+`LAYERLINE_DISABLE_OPENSCAD=1` makes `lib/design/openscad.ts` return immediately. `lib/design/pipeline.ts` then stores the pure-JS STL (or the SVG plate for laser) and prices it from the materials table.
+
+Prompts that are not a known functional part or a flat plate become a scene: a small geometry program (primitives, extruded shapes, raised or engraved text, keyhole and ring holes) compiled in JS. On Vercel the shop asks the AI Gateway (OIDC, no extra key) to write that program. If the gateway is unavailable it uses `XAI_API_KEY` when set, then the built-in designer. The built-in designer is what runs when no model is configured, including logos, shelf emblems, keychains, stands, and figurines. Trademarked team marks are original stand-ins, and the chat reply says so.
+
+The demo prompts still resolve when `XAI_API_KEY` is empty:
 
 - `GoPro mount for a 32mm bike handlebar` → FDM, about 9.4 g, quote $20.14
 - `walnut-look nameplate for Ross Fab Club` → laser SVG

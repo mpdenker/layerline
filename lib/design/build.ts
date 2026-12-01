@@ -1,5 +1,6 @@
 import { along, box, coneZ, cylinderZ, merge, sphere, translate, tubeZ, type Mesh } from "./mesh";
 import type { TemplateId } from "./catalog";
+import { compileFromParams } from "./program";
 
 type Params = Record<string, string | number>;
 
@@ -25,6 +26,8 @@ export function buildSolid(templateId: TemplateId, params: Params): Mesh {
       return adapter(params);
     case "mini_figure":
       return mini(params);
+    case "scene":
+      return compileFromParams(params);
     case "bracket":
     default:
       return bracket(params);

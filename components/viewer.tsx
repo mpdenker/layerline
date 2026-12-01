@@ -9,7 +9,7 @@ import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 
 type Params = Record<string, string | number | boolean | null>;
 
-const SCENES = new Set(["handlebar", "door", "coaster", "knob", "wall", "desk", "tabletop", "pipes", "panel"]);
+const SCENES = new Set(["handlebar", "door", "coaster", "knob", "wall", "desk", "tabletop", "pipes", "panel", "shelf"]);
 
 export function Viewer({
   url,
@@ -73,7 +73,7 @@ export function Viewer({
           <Center>
             <Assemble>
               <group rotation={context === "door" ? [Math.PI / 2, 0, 0] : [0, 0, 0]}>
-                {process === "laser" ? (
+                {process === "laser" && !params.program ? (
                   <LaserPlate params={params} color={color} />
                 ) : (
                   <Part url={url} color={color} roughness={roughness} />
@@ -267,6 +267,7 @@ function ContextScene({ kind, params }: { kind: string; params: Params }) {
   if (kind === "tabletop") return <Table />;
   if (kind === "pipes") return <Pipes />;
   if (kind === "panel") return <Cable />;
+  if (kind === "shelf") return <Shelf />;
   return null;
 }
 
@@ -343,6 +344,21 @@ function Wall() {
       <boxGeometry args={[180, 8, 140]} />
       <meshStandardMaterial color="#d7d2c8" roughness={0.86} />
     </mesh>
+  );
+}
+
+function Shelf() {
+  return (
+    <group>
+      <mesh position={[0, 18, -16]}>
+        <boxGeometry args={[200, 12, 90]} />
+        <meshStandardMaterial color="#d9d3c7" roughness={0.9} />
+      </mesh>
+      <mesh position={[0, 0, -10]}>
+        <boxGeometry args={[150, 70, 8]} />
+        <meshStandardMaterial color="#6b4a32" roughness={0.72} />
+      </mesh>
+    </group>
   );
 }
 
