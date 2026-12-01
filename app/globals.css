@@ -14,24 +14,8 @@ body {
 
 body {
   color: #e8eef6;
-  background:
-    radial-gradient(980px 520px at 110% -10%, rgba(94, 234, 212, 0.16), transparent 55%),
-    radial-gradient(760px 480px at -15% 0%, rgba(165, 180, 252, 0.16), transparent 50%),
-    radial-gradient(600px 400px at 50% 120%, rgba(245, 193, 108, 0.06), transparent 50%),
-    var(--bg);
+  background: #03040c;
   font-feature-settings: "ss01", "cv11";
-}
-
-body::before {
-  content: "";
-  pointer-events: none;
-  position: fixed;
-  inset: 0;
-  background-image: linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
-  background-size: 72px 72px;
-  mask-image: radial-gradient(ellipse at 50% 20%, black, transparent 75%);
-  z-index: 0;
 }
 
 .glass {
@@ -80,10 +64,61 @@ body::before {
   }
 }
 
+.hud {
+  background:
+    linear-gradient(180deg, rgba(124, 92, 255, 0.08), rgba(8, 10, 22, 0.55)),
+    rgba(6, 8, 18, 0.72);
+  border: 1px solid rgba(167, 139, 250, 0.28);
+  box-shadow:
+    0 0 0 1px rgba(34, 211, 238, 0.08) inset,
+    0 24px 80px rgba(0, 0, 0, 0.45),
+    0 0 40px rgba(168, 85, 247, 0.12);
+  backdrop-filter: blur(16px);
+}
+
+.hud-corners {
+  position: relative;
+}
+
+.hud-corners::before,
+.hud-corners::after {
+  content: "";
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+
+.hud-corners::before {
+  top: 8px;
+  left: 8px;
+  border-top: 1px solid rgba(103, 232, 249, 0.7);
+  border-left: 1px solid rgba(103, 232, 249, 0.7);
+}
+
+.hud-corners::after {
+  right: 8px;
+  bottom: 8px;
+  border-right: 1px solid rgba(232, 121, 249, 0.7);
+  border-bottom: 1px solid rgba(232, 121, 249, 0.7);
+}
+
+.scanline {
+  background: linear-gradient(180deg, transparent, rgba(103, 232, 249, 0.55), transparent);
+  animation: scan 1.6s ease-in-out infinite;
+}
+
+@keyframes scan {
+  0% { transform: translateY(-120%); }
+  100% { transform: translateY(220%); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rise,
-  .laser-rule {
-    animation: none;
+  .laser-rule,
+  .scanline,
+  .orbit-spin {
+    animation: none !important;
   }
 }
 

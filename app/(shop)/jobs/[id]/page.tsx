@@ -27,7 +27,7 @@ export default async function JobStatusPage({ params }: { params: Promise<{ id: 
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs uppercase tracking-[0.18em] text-muted">{processLabel(job.process)}</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight">{job.prompt.split("\n")[0]}</h1>
+          <h1 className="mt-1 font-display text-3xl tracking-tight">{job.prompt.split("\n")[0]}</h1>
         </div>
         <StatusPill status={job.status} />
       </div>

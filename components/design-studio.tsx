@@ -1,18 +1,27 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { QuoteBreakdown } from "@/components/quote-breakdown";
+import { signalCartFly } from "@/components/space/cart-drawer";
+import { CountUp, Magnetic } from "@/components/space/ui";
 import { StatusPill } from "@/components/status-pill";
-import { Viewer } from "@/components/viewer";
-import { money, processLabel } from "@/lib/format";
+import { processLabel } from "@/lib/format";
 import type { PublicJob } from "@/lib/jobs/dto";
+
+const Viewer = dynamic(() => import("@/components/viewer").then((mod) => mod.Viewer), {
+  ssr: false,
+  loading: () => <div className="hud grid h-[52vh] min-h-[320px] place-items-center rounded-[28px] font-display text-xs tracking-[0.28em] text-cyan sm:h-[68vh]">LINKING OPTICS</div>,
+});
 
 export function DesignStudio({ job }: { job: PublicJob }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [added, setAdded] = useState(job.in_cart);
+  const cartButton = useRef<HTMLButtonElement>(null);
   const quoted = job.status === "quoted";
   const editable = ["quoted", "failed", "cancelled", "designing"].includes(job.status);
   const cancellable = ["received", "designing", "quoted", "accepted", "queued"].includes(job.status);
@@ -41,8 +50,12 @@ export function DesignStudio({ job }: { job: PublicJob }) {
         setError(data.error ?? "That didn't go through.");
         return;
       }
-      if (label === "cart") router.push("/cart");
-      else router.refresh();
+      if (label === "cart") {
+        setAdded(true);
+        const rect = cartButton.current?.getBoundingClientRect();
+        if (rect) signalCartFly(rect);
+        router.refresh();
+      } else router.refresh();
     } finally {
       setBusy(null);
     }
@@ -72,12 +85,12 @@ export function DesignStudio({ job }: { job: PublicJob }) {
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs uppercase tracking-[0.2em] text-cyan">{processLabel(job.process)}</p>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight">{titleOf(job)}</h1>
+            <h1 className="mt-1 font-display text-2xl tracking-tight">{titleOf(job)}</h1>
           </div>
           <StatusPill status={job.status} />
         </div>
         <p className="mt-3 text-sm leading-relaxed text-muted">{job.process_reason}</p>
-        <p className="mt-4 text-4xl font-semibold tabular-nums">{job.quote_amount != null ? money(job.quote_amount) : "—"}</p>
+        <p className="mt-4 font-display text-4xl tabular-nums">{job.quote_amount != null ? <CountUp value={job.quote_amount} /> : "—"}</p>
         <div className="mt-5">
           <QuoteBreakdown job={job} />
         </div>
@@ -97,12 +110,19 @@ export function DesignStudio({ job }: { job: PublicJob }) {
           </div>
         )}
         <div className="mt-5 flex flex-col gap-2">
-          {quoted && !job.in_cart && (
-            <button type="button" disabled={busy !== null} onClick={() => run("cart", `/api/jobs/${job.id}/cart`, { in_cart: true })} className="rounded-full bg-cyan px-4 py-3 text-sm font-medium text-[#06221c] disabled:opacity-50">
+          {quoted && !added && (
+            <Magnetic
+              disabled={busy !== null}
+              onClick={(event) => {
+                cartButton.current = event.currentTarget;
+                void run("cart", `/api/jobs/${job.id}/cart`, { in_cart: true });
+              }}
+              className="rounded-full bg-cyan px-4 py-3 text-sm font-medium text-[#06221c] shadow-[0_0_28px_rgba(94,234,212,0.4)] disabled:opacity-50"
+            >
               {busy === "cart" ? "Adding…" : "Add to cart"}
-            </button>
+            </Magnetic>
           )}
-          {job.in_cart && (
+          {added && (
             <Link href="/cart" className="rounded-full bg-cyan px-4 py-3 text-center text-sm font-medium text-[#06221c]">
               In cart
             </Link>

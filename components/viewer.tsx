@@ -1,9 +1,10 @@
 "use client";
 
-import { Center, OrbitControls, Text } from "@react-three/drei";
-import { Canvas, useLoader, useThree } from "@react-three/fiber";
-import { Suspense, useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { DoubleSide } from "three";
+import { Center, Html, OrbitControls, Text } from "@react-three/drei";
+import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
+import { Bloom, EffectComposer } from "@react-three/postprocessing";
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { DoubleSide, Vector3, type Group, type Mesh } from "three";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 
 type Params = Record<string, string | number | boolean | null>;
@@ -30,43 +31,67 @@ export function Viewer({
   const [spin, setSpin] = useState(false);
   const [inUse, setInUse] = useState(false);
   const [resetKey, setResetKey] = useState(0);
+  const [bloom, setBloom] = useState(false);
+  const [settled, setSettled] = useState(true);
   const showContext = Boolean(context && SCENES.has(context));
   const size = Math.max(bbox?.x ?? 80, bbox?.y ?? 80, bbox?.z ?? 40, 30);
   const span = size * (inUse ? 3.1 : 1.55);
 
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setSpin(false);
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const desktop = window.matchMedia("(min-width: 900px)").matches;
+    if (!reduce) setSpin(true);
+    if (!reduce && desktop) setBloom(true);
   }, []);
 
+  useEffect(() => {
+    setSettled(false);
+    const timer = window.setTimeout(() => setSettled(true), 900);
+    return () => window.clearTimeout(timer);
+  }, [inUse, resetKey]);
+
   return (
-    <div className="relative h-[52vh] min-h-[320px] overflow-hidden rounded-[28px] border border-white/10 bg-[#090b10] sm:h-[68vh]">
+    <div className="hud hud-corners relative h-[52vh] min-h-[320px] overflow-hidden rounded-[28px] sm:h-[68vh]">
       <Canvas
-        key={`${resetKey}-${inUse ? "use" : "part"}`}
+        key={resetKey}
         camera={{ position: [span * 0.85, -span * 1.05, span * 0.78], fov: 35, up: [0, 0, 1] }}
-        dpr={[1, 1.8]}
+        dpr={[1, 1.5]}
+        gl={{ antialias: true, powerPreference: "high-performance" }}
         onCreated={({ camera }) => {
           camera.up.set(0, 0, 1);
           camera.lookAt(0, 0, 0);
         }}
       >
-        <color attach="background" args={["#090b10"]} />
-        <ambientLight intensity={0.55} />
-        <directionalLight position={[40, -30, 80]} intensity={2.4} />
-        <directionalLight position={[-30, 40, 20]} intensity={0.55} color={"#7dd3fc"} />
+        <color attach="background" args={["#070814"]} />
+        <ambientLight intensity={0.45} />
+        <directionalLight position={[50, -40, 90]} intensity={2.2} />
+        <directionalLight position={[-70, 30, 40]} intensity={1.5} color={"#e879f9"} />
+        <directionalLight position={[40, 80, 10]} intensity={1.1} color={"#67e8f9"} />
+        <SpaceDust />
+        <gridHelper args={[Math.max(size * 6, 280), 18, "#22d3ee", "#312e81"]} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -size * 0.55]} />
         <Suspense fallback={null}>
           <Center>
-            <group rotation={context === "door" ? [Math.PI / 2, 0, 0] : [0, 0, 0]}>
-              {process === "laser" ? (
-                <LaserPlate params={params} color={color} />
-              ) : (
-                <Part url={url} color={color} roughness={roughness} />
-              )}
-            </group>
-            {inUse && context && <ContextScene kind={context} params={params} />}
+            <Assemble>
+              <group rotation={context === "door" ? [Math.PI / 2, 0, 0] : [0, 0, 0]}>
+                {process === "laser" ? (
+                  <LaserPlate params={params} color={color} />
+                ) : (
+                  <Part url={url} color={color} roughness={roughness} />
+                )}
+                {bbox && !inUse && <Callouts bbox={bbox} />}
+              </group>
+              {inUse && context && <ContextScene kind={context} params={params} />}
+              <Scan height={size} />
+            </Assemble>
           </Center>
         </Suspense>
         <Frame span={span} />
-        <OrbitControls makeDefault enableDamping autoRotate={spin} autoRotateSpeed={1.35} />
+        <OrbitControls makeDefault enableDamping autoRotate={spin && settled} autoRotateSpeed={0.65} />
+        {bloom && (
+          <EffectComposer enableNormalPass={false} multisampling={0}>
+            <Bloom intensity={0.35} luminanceThreshold={0.92} mipmapBlur />
+          </EffectComposer>
+        )}
       </Canvas>
       <div className="absolute bottom-3 left-3 right-3 flex flex-wrap gap-2">
         <button type="button" className="viewer-btn" onClick={() => setResetKey((value) => value + 1)}>
@@ -88,15 +113,101 @@ export function Viewer({
 function Frame({ span }: { span: number }) {
   const camera = useThree((state) => state.camera);
   const controls = useThree((state) => state.controls) as { target: { set: (x: number, y: number, z: number) => void }; update: () => void } | null;
-  useLayoutEffect(() => {
+  const goal = useMemo(() => new Vector3(span * 0.85, -span * 1.05, span * 0.78), [span]);
+  const from = useRef(new Vector3());
+  const anim = useRef(1);
+  useEffect(() => {
+    from.current.copy(camera.position);
+    anim.current = 0;
+  }, [camera, span]);
+  useFrame((_, delta) => {
+    if (anim.current >= 1) return;
+    anim.current = Math.min(1, anim.current + delta * 1.15);
+    const eased = 1 - (1 - anim.current) ** 3;
+    camera.position.lerpVectors(from.current, goal, eased);
     camera.up.set(0, 0, 1);
-    camera.position.set(span * 0.85, -span * 1.05, span * 0.78);
     camera.lookAt(0, 0, 0);
-    camera.updateProjectionMatrix();
     controls?.target.set(0, 0, 0);
     controls?.update();
-  }, [camera, controls, span]);
+  });
   return null;
+}
+
+function Assemble({ children }: { children: ReactNode }) {
+  const ref = useRef<Group>(null);
+  const progress = useRef(0);
+  useEffect(() => {
+    progress.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 0;
+  }, []);
+  useFrame((_, delta) => {
+    if (!ref.current || progress.current >= 1) return;
+    progress.current = Math.min(1, progress.current + delta / 1.25);
+    const eased = 1 - (1 - progress.current) ** 3;
+    ref.current.scale.setScalar(0.12 + 0.88 * eased);
+  });
+  return <group ref={ref}>{children}</group>;
+}
+
+function Scan({ height }: { height: number }) {
+  const ref = useRef<Mesh>(null);
+  const started = useRef<number | null>(null);
+  useFrame(({ clock }) => {
+    if (!ref.current) return;
+    if (started.current == null) started.current = clock.elapsedTime;
+    const elapsed = clock.elapsedTime - started.current;
+    ref.current.visible = elapsed < 2.1;
+    const sweep = Math.min(1, elapsed / 2.1);
+    ref.current.position.z = -height * 0.55 + sweep * height * 1.15;
+  });
+  return (
+    <mesh ref={ref}>
+      <boxGeometry args={[height * 1.35, height * 0.08, 0.8]} />
+      <meshBasicMaterial color="#67e8f9" transparent opacity={0.45} depthWrite={false} />
+    </mesh>
+  );
+}
+
+function Callouts({ bbox }: { bbox: { x: number; y: number; z: number } }) {
+  return (
+    <group>
+      <Html position={[0, -bbox.y / 2 - 8, 0]} center zIndexRange={[20, 0]}>
+        <span className="pointer-events-none whitespace-nowrap rounded-full border border-cyan/40 bg-black/70 px-2 py-0.5 font-display text-[10px] tracking-widest text-cyan">
+          {bbox.x.toFixed(0)} mm
+        </span>
+      </Html>
+      <Html position={[bbox.x / 2 + 10, 0, 0]} center zIndexRange={[20, 0]}>
+        <span className="pointer-events-none whitespace-nowrap rounded-full border border-fuchsia-300/40 bg-black/70 px-2 py-0.5 font-display text-[10px] tracking-widest text-fuchsia-200">
+          {bbox.y.toFixed(0)} mm
+        </span>
+      </Html>
+      <Html position={[0, 0, bbox.z / 2 + 8]} center zIndexRange={[20, 0]}>
+        <span className="pointer-events-none whitespace-nowrap rounded-full border border-white/20 bg-black/70 px-2 py-0.5 font-display text-[10px] tracking-widest text-white">
+          {bbox.z.toFixed(0)} mm
+        </span>
+      </Html>
+    </group>
+  );
+}
+
+function SpaceDust() {
+  const positions = useMemo(() => {
+    const count = 420;
+    const data = new Float32Array(count * 3);
+    for (let index = 0; index < count; index += 1) {
+      data[index * 3] = (Math.random() - 0.5) * 900;
+      data[index * 3 + 1] = (Math.random() - 0.5) * 900;
+      data[index * 3 + 2] = (Math.random() - 0.5) * 520;
+    }
+    return data;
+  }, []);
+  return (
+    <points>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" args={[positions, 3]} />
+      </bufferGeometry>
+      <pointsMaterial color="#ddd6fe" size={1.5} sizeAttenuation={false} depthWrite={false} transparent opacity={0.75} />
+    </points>
+  );
 }
 
 function LaserPlate({ params, color }: { params: Params; color: string }) {

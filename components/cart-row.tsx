@@ -10,7 +10,7 @@ export function CartRow({ job, label }: { job: PublicJob; label: string }) {
   const [pending, setPending] = useState(false);
 
   return (
-    <article className="glass flex flex-col gap-3 rounded-3xl p-4 sm:flex-row sm:items-center sm:justify-between">
+    <article className="hud flex flex-col gap-3 rounded-3xl bg-[#070814]/80 p-4 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <p className="text-sm text-ink">{job.prompt.split("\n")[0]}</p>
         <p className="text-xs text-muted">{label}</p>

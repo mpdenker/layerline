@@ -14,7 +14,7 @@ export default async function JobsPage() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
       <div className="flex items-end justify-between gap-3">
-        <h1 className="text-3xl font-semibold tracking-tight">My jobs</h1>
+        <h1 className="font-display text-3xl tracking-tight">My jobs</h1>
         <Link href="/" className="text-sm text-cyan">
           New request
         </Link>
@@ -31,7 +31,7 @@ export default async function JobsPage() {
       <ul className="mt-6 space-y-3">
         {jobs.length === 0 && <li className="text-sm text-muted">No jobs yet.</li>}
         {jobs.map((job) => (
-          <li key={job.id} className="glass rounded-3xl p-4">
+          <li key={job.id} className="hud rounded-3xl bg-[#070814]/75 p-4">
             <div className="flex items-start justify-between gap-3">
               <p className="text-sm">{job.prompt.split("\n")[0]}</p>
               <StatusPill status={job.status} />

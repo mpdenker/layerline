@@ -12,7 +12,7 @@ export default async function StaffLayout({ children }: { children: React.ReactN
       <header className="border-b border-white/10">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
           <div className="flex items-center gap-4 text-sm">
-            <Link href="/staff" className="font-semibold tracking-[0.18em]">
+            <Link href="/staff" className="font-display tracking-[0.22em]">
               LAYERLINE
             </Link>
             <Link href="/staff" className="text-muted hover:text-ink">
