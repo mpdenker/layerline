@@ -1,4 +1,8 @@
 import { prisma } from "../db";
+import { maybeOpenscad } from "../design/openscad";
+import type { TemplateId } from "../design/catalog";
+import { isTemplateId } from "../design/catalog";
+import { bedFits } from "../design/pipeline";
 import { startPrinter } from "../printer/bridge";
 import { planSchedule } from "../scheduling/schedule";
 import { dispatchJobAccepted } from "../webhooks/dispatch";
@@ -9,12 +13,46 @@ export async function startJob(jobId: string) {
   const job = await prisma.job.findUnique({ where: { id: jobId }, include: { machine: true } });
   if (!job) return null;
   if (job.status !== "queued" || !job.machine) throw new Error("Only a queued job with a machine can start.");
-  const bridge = await startPrinter(job.machine);
-  await prisma.job.update({ where: { id: jobId }, data: { status: "printing" } });
-  await prisma.jobEvent.create({
-    data: { jobId, type: "print_start", actor: "staff", reason: bridge.detail, payload: { mode: bridge.mode } },
-  });
-  return prisma.job.findUniqueOrThrow({ where: { id: jobId }, include });
+  const live = process.env.PRINTER_BRIDGE_MODE === "live";
+  try {
+    let stl = job.stlData && job.stlData.byteLength > 0 ? Buffer.from(job.stlData) : null;
+    if (live && job.process === "fdm" && (!stl || stl.length < 80)) {
+      stl = Buffer.from(await stlFromOpenscad(job.templateId, job.parameters));
+    }
+    const bridge = await startPrinter(job.machine, {
+      process: job.process,
+      stl,
+      filename: `layerline-${job.id.slice(-8)}`,
+      bed: { x: job.machine.bedXmm, y: job.machine.bedYmm, z: job.machine.bedZmm },
+    });
+    await prisma.job.update({ where: { id: jobId }, data: { status: "printing" } });
+    await prisma.jobEvent.create({
+      data: { jobId, type: "print_start", actor: "staff", reason: bridge.detail, payload: { mode: bridge.mode } },
+    });
+    return prisma.job.findUniqueOrThrow({ where: { id: jobId }, include });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Printer bridge failed.";
+    await prisma.jobEvent.create({
+      data: { jobId, type: "bridge_error", actor: "system", reason: message, payload: { mode: "live" } },
+    });
+    throw new Error(message);
+  }
+}
+
+async function stlFromOpenscad(templateId: string | null, parameters: unknown): Promise<Buffer> {
+  if (!templateId || !isTemplateId(templateId)) {
+    throw new Error("Live bridge needs an STL. This job has no stored mesh and no OpenSCAD template.");
+  }
+  const raw = parameters && typeof parameters === "object" ? (parameters as Record<string, unknown>) : {};
+  const params: Record<string, string | number> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value === "number" || typeof value === "string") params[key] = value;
+  }
+  const generated = await maybeOpenscad(templateId as TemplateId, params);
+  if (!generated) {
+    throw new Error("Live bridge needs an STL. OpenSCAD did not produce one (is openscad on PATH?).");
+  }
+  return generated;
 }
 
 export async function finishJob(jobId: string) {
@@ -60,6 +98,18 @@ export async function overrideMachine(jobId: string, machineId: string, reason?:
   if (!job) return null;
   if (!["queued", "accepted", "failed"].includes(job.status)) {
     throw new Error("Override the machine before the job is printing.");
+  }
+  const machine = await prisma.machine.findUnique({ where: { id: machineId } });
+  if (!machine || machine.status !== "online" || machine.type !== job.process) {
+    throw new Error("That machine is offline or is a different process.");
+  }
+  if (
+    job.bboxXmm == null ||
+    job.bboxYmm == null ||
+    job.bboxZmm == null ||
+    !bedFits(machine, { x: job.bboxXmm, y: job.bboxYmm, z: job.bboxZmm })
+  ) {
+    throw new Error("That machine's bed does not fit this part.");
   }
   const plan = await planSchedule(job, { preferMachineId: machineId });
   if ("error" in plan) throw new Error("That machine is offline or cannot fit this part.");

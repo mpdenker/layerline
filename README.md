@@ -64,7 +64,12 @@ Edit a design from the 3D page (“make it 40mm”) and it regenerates.
 | `APP_BASE_URL` | no | Origin written into `callback.url`. Defaults to `http://localhost:3000`. |
 | `XAI_API_KEY` | no | xAI / Grok key for process picking and prompt parsing. `GROK_API_KEY` is an alias. |
 | `XAI_MODEL` | no | Defaults to `grok-3-latest`. |
-| `PRINTER_BRIDGE_MODE` | no | `simulated` (default) or `live`. |
+| `PRINTER_BRIDGE_MODE` | no | `simulated` (default) or `live`. Live slices and uploads; simulated never calls a printer. |
+| `SLICER_BIN` | no | PrusaSlicer or OrcaSlicer binary. Empty searches PATH. |
+| `SLICER_PROFILE` | no | Extra slicer ini loaded after the generated bed profile. |
+| `PRUSALINK_STORAGE` | no | PrusaLink storage in the upload path. Default `local`. |
+| `GROK_API_KEY` | no | Alias of `XAI_API_KEY`. |
+| `LAYERLINE_DISABLE_OPENSCAD` | no | Set to `1` to skip the OpenSCAD binary and use the JS mesh. |
 
 ## Status machine
 
@@ -77,7 +82,8 @@ Terminal side states: `failed`, `cancelled`.
 - Checkout moves `quoted` → `accepted` and dispatches `job.accepted`.
 - A successful schedule callback moves `accepted` or `failed` → `queued`.
 - Staff **Start print** moves `queued` → `printing`.
-- Staff **Mark failed** moves `printing` or `queued` → `failed` and dispatches `job.failed` (the scheduler requeues).
+- Staff **Mark failed** moves `printing` or `queued` → `failed` and dispatches `job.failed` (the scheduler requeues onto the next free fitting machine and records why).
+- If no online machine of that type fits, the job stays `failed`, `failureReason` says so, and a `schedule_callback` event is written. The webhook `event_id` is not consumed, so the same id can be retried after a machine comes online or the part changes.
 - Staff **Mark done** moves `printing` → `ready_for_pickup` and writes an in-app customer notice.
 - Customer **Cancel** is allowed before `printing`.
 
@@ -315,7 +321,40 @@ The machine must exist, be `online`, match `job.process`, and fit the bounding b
 { "ok": false, "error": "machine_cannot_fit", "event_id": "evt_…", "job_id": "…" }
 ```
 
-Other schedule errors: `machine_offline`, `machine_type_mismatch`, `not_found`, `no_fitting_machine`, `job_not_schedulable` (status is not `accepted` or `failed`).
+Other schedule errors: `machine_offline`, `machine_type_mismatch`, `not_found`, `no_fitting_machine`, `missing_geometry`, `job_not_schedulable` (status is not `accepted` or `failed`).
+
+`no_fitting_machine` and `missing_geometry` also park the job in `failed` with `failureReason` explaining why. That attempt does not consume `event_id`.
+
+### Scheduler read API
+
+Grok Bot W2 can re-read the floor before it chooses a machine. The `job.accepted` / `job.failed` payload already includes every machine and `busy_until`. This endpoint is the same data, limited to machines that can be booked, plus each queued end:
+
+`GET /api/machines?online=1`
+
+Header: `X-Layerline-Webhook-Secret`. A wrong secret is `401` and does not consult the staff cookie. Omit the header to use the staff cookie instead (the board does not need this route).
+
+```json
+{
+  "machines": [
+    {
+      "id": "cm…",
+      "name": "Prusa MK4",
+      "type": "fdm",
+      "status": "online",
+      "bed_mm": { "x": 250, "y": 210, "z": 220 },
+      "busy_until": "2026-12-01T18:53:00.000Z",
+      "queue_end": "2026-12-01T18:53:00.000Z",
+      "queue": [
+        { "job_id": "cm…", "status": "queued", "scheduled_end": "2026-12-01T18:53:00.000Z" }
+      ]
+    }
+  ]
+}
+```
+
+`queue_end` and `busy_until` are the latest `scheduled_end` among that machine's `queued` and `printing` jobs, or `null`. Slot the next job at `queue_end` when it is in the future, otherwise at the current time. Only an online machine whose bed fits the part (Z, and X/Y in either rotation) is legal. API keys are never included.
+
+Without `?online=1`, the same route returns offline machines too.
 
 Success sets status to `queued`:
 
@@ -351,7 +390,7 @@ Customer session cookie: `ll_session` (httpOnly). Staff cookie: `ll_staff`.
 | PATCH | `/api/jobs/:id/schedule` | Webhook secret. |
 | POST | `/api/checkout` | Owner. Accepts every quoted cart line and fires `job.accepted`. |
 | POST | `/api/chat` | Owner. Body `{ message, process_override?, conversation_id?, job_id? }`. |
-| GET | `/api/machines` | Webhook secret **or** staff. No API keys in the payload. |
+| GET | `/api/machines` | Webhook secret **or** staff cookie. `?online=1` limits the list to online machines and includes `queue_end`. No API keys. |
 | POST | `/api/staff/login` | `{ password }`. |
 | POST | `/api/staff/logout` | Staff. |
 | POST | `/api/staff/jobs/:id/start` | Staff. Start print. |
@@ -363,7 +402,7 @@ Customer session cookie: `ll_session` (httpOnly). Staff cookie: `ll_staff`.
 | POST | `/api/staff/machines` | Staff. Create. |
 | PATCH | `/api/staff/machines/:id` | Staff. `{ status }` or editable fields. |
 
-Staff UI lives under `app/staff` and is intentionally thin. Queue actions call the routes above. Scheduling decisions live in `lib/scheduling`, not in the page.
+Staff UI lives under `app/staff`. Queue actions call the routes above. Scheduling decisions live in `lib/scheduling`, not in the page. The override list is online machines of the job's type whose bed fits.
 
 ## Screens
 
@@ -373,15 +412,20 @@ Staff: shared-password login, queue grouped by machine type, job detail (approve
 
 ## Printer bridge
 
-`lib/printer/bridge.ts`. **Start print** always moves a `queued` job to `printing` in `simulated` mode and records that the bridge did not run.
+`lib/printer/bridge.ts` and `lib/printer/slice.ts`. **Start print** always moves a `queued` job to `printing` in `simulated` mode (the default) and records that the printer was not called. Simulated mode is what a Vercel deploy uses.
 
-`PRINTER_BRIDGE_MODE=live` plus `printerApiUrl` / `printerApiKey` on the machine:
+`PRINTER_BRIDGE_MODE=live` requires `printerApiUrl`, `printerApiKey`, and `printerKind` on the machine. The URL is the public tunnel (Cloudflare Tunnel or ngrok) in front of the printer. Missing any of those leaves the job `queued`, writes a `bridge_error` job event, and the queue board shows the message.
 
-- `octoprint` — `POST {url}/api/job` `{ "command": "start" }` header `X-Api-Key`
-- `moonraker` — `POST {url}/printer/print/start` header `X-Api-Key`
-- `prusalink` — `POST {url}/api/v1/job` `{ "command": "start" }` header `X-Api-Key`
+Live FDM path:
 
-There is no slicer step. Live mode sends the start command only; it does not upload G-code. A live call that fails leaves the job `queued` and returns the error to the board. Bambu is not supported.
+1. Use the STL stored on the job. If it is missing, run OpenSCAD for that template first.
+2. Slice with PrusaSlicer or OrcaSlicer (`SLICER_BIN`, otherwise the first of those names on `PATH`). The bridge writes a bed-sized FFF profile and loads `SLICER_PROFILE` after it when set.
+3. Upload the G-code and start the print:
+   - `moonraker` — `POST {url}/server/files/upload`, then `POST {url}/printer/print/start` with `{ "filename" }` and header `X-Api-Key`
+   - `octoprint` — `POST {url}/api/files/local` multipart `print=true`, header `X-Api-Key`
+   - `prusalink` — `PUT {url}/api/v1/files/{PRUSALINK_STORAGE}/{file}` then `POST {url}/api/v1/job` `{ "command": "start" }`, header `X-Api-Key`
+
+Resin and laser jobs are not sent to a G-code slicer. Start them in simulated mode. Bambu is rejected. A live call that fails leaves the job `queued` and surfaces the error on the board.
 
 ## Design files
 
@@ -391,14 +435,20 @@ Laser plates are real SVG (cut outline + glyph paths from Inter). The viewer ext
 
 ## Deploy
 
-Vercel-friendly, with two changes from the laptop defaults:
+Vercel with hosted Postgres. The committed schema stays `provider = "sqlite"` so local dev and tests keep working. No model changes are required.
 
-1. **Postgres.** SQLite on Vercel does not persist. In `prisma/schema.prisma` set `provider = "postgresql"`, set `DATABASE_URL` to a Postgres connection string (Neon, Supabase, …), then `npx prisma db push` and `npm run db:seed` against that database. The schema uses only types both engines support (`Json`, `Bytes`, `Float`, `String`, `DateTime`).
-2. **OpenSCAD will be absent.** Leave it uninstalled. The JS mesh / SVG path runs automatically. Do not rely on writing STLs to disk; downloads read `stlData` / `svgSource` from the database.
+`npm run build` and `npm run db:push` run `scripts/prisma-cli.mjs`. When `DATABASE_URL` starts with `postgres://` or `postgresql://`, that script generates the client from a temporary copy of the schema whose datasource provider is `postgresql`. The file in git is not edited. The models only use types both engines accept (`Json`, `Bytes`, `Float`, `String`, `DateTime`).
 
-Set `STAFF_PASSWORD`, `LAYERLINE_WEBHOOK_SECRET`, and `APP_BASE_URL` to the public origin. Point `DESIGN_WEBHOOK_URL` and `SCHEDULE_WEBHOOK_URL` at the Grok Bot routines when they exist. Until then leave them empty and the in-process fallback runs inside the serverless function (design is synchronous before the response).
+```bash
+DATABASE_URL="postgresql://…" npm run db:push
+DATABASE_URL="postgresql://…" npm run db:seed
+```
 
-`PRINTER_BRIDGE_MODE` stays `simulated` unless a tunneled printer is intentionally attached.
+Seed loads the materials table and two machines of each type (FDM, resin, laser), plus one offline FDM machine so the board can demo online/offline. Run seed once against the hosted database before the first demo.
+
+On Vercel, set `DATABASE_URL` for both build and runtime so `prisma generate` matches the database. Also set `STAFF_PASSWORD`, `LAYERLINE_WEBHOOK_SECRET`, and `APP_BASE_URL` to the public origin. Point `DESIGN_WEBHOOK_URL` and `SCHEDULE_WEBHOOK_URL` at the Grok Bot routines when they exist. Until then leave them empty and the in-process fallback runs inside the serverless function.
+
+OpenSCAD and the slicer are not on Vercel's image. Leave them uninstalled. The JS mesh / SVG path runs automatically, and `PRINTER_BRIDGE_MODE` stays `simulated`. Downloads read `stlData` / `svgSource` from the database. Live slicing needs a host with PrusaSlicer or OrcaSlicer on `PATH` and a tunneled printer; that is not the Vercel function.
 
 ## Tests
 
@@ -406,11 +456,11 @@ Set `STAFF_PASSWORD`, `LAYERLINE_WEBHOOK_SECRET`, and `APP_BASE_URL` to the publ
 npm test
 ```
 
-Covers the pricing example, both demo prompts, a revision, mesh/SVG generation, scheduling, webhook auth, and idempotent callbacks.
+Covers the pricing example, both demo prompts, a revision, mesh/SVG generation, scheduling (fit, slotting, requeue, idempotency, bad secret), the machine catalog, and the printer bridge request shapes.
 
 ## What is stubbed
 
 - Checkout does not charge a card. The confirm screen says so.
-- Printer bridge does not slice or upload toolpaths.
+- The live printer bridge slices only when PrusaSlicer or OrcaSlicer is installed. Vercel stays on simulated mode.
 - Resin and laser dollar rates are placeholders stored on the material rows and labeled on the quote.
 - xAI parsing is optional. The keyword parser is the default.

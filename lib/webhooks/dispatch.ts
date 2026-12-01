@@ -1,7 +1,7 @@
 import { prisma } from "../db";
 import { newEventId } from "../format";
 import { realizeDesign } from "../design/pipeline";
-import { planSchedule } from "../scheduling/schedule";
+import { leaveUnscheduled, planSchedule, unfitReason } from "../scheduling/schedule";
 import { applyDesignCallback, applyScheduleCallback } from "./apply";
 import { buildJobCreated, buildSchedulePayload } from "./payloads";
 import { interpretPrompt } from "../jobs/interpret";
@@ -70,9 +70,7 @@ async function dispatchSchedule(
   const job = await prisma.job.findUniqueOrThrow({ where: { id: jobId } });
   const plan = await planSchedule(job, { avoidMachineId: failure?.previousMachineId });
   if ("error" in plan) {
-    await prisma.jobEvent.create({
-      data: { jobId, type: "schedule_callback", actor: "bot", reason: "No online machine fits this part.", payload: { event_id: eventId, error: plan.error } },
-    });
+    await leaveUnscheduled(jobId, unfitReason(job, plan.error), eventId);
     return;
   }
   await applyScheduleCallback(jobId, {

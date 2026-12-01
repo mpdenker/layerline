@@ -66,9 +66,9 @@ const machines = [
   { name: "Voron 2.4", type: "fdm", bedXmm: 350, bedYmm: 350, bedZmm: 340, status: "online", printerKind: "moonraker" },
   { name: "Ender-3 V2", type: "fdm", bedXmm: 220, bedYmm: 220, bedZmm: 250, status: "offline", printerKind: "octoprint" },
   { name: "Elegoo Saturn 4", type: "resin", bedXmm: 218.88, bedYmm: 122.88, bedZmm: 220, status: "online", printerKind: null },
-  { name: "Photon Mono", type: "resin", bedXmm: 130, bedYmm: 80, bedZmm: 165, status: "offline", printerKind: null },
+  { name: "Photon Mono", type: "resin", bedXmm: 130, bedYmm: 80, bedZmm: 165, status: "online", printerKind: null },
   { name: "xTool P2", type: "laser", bedXmm: 600, bedYmm: 305, bedZmm: 12, status: "online", printerKind: null },
-  { name: "Diode laser", type: "laser", bedXmm: 400, bedYmm: 400, bedZmm: 6, status: "offline", printerKind: null },
+  { name: "Diode laser", type: "laser", bedXmm: 400, bedYmm: 400, bedZmm: 6, status: "online", printerKind: null },
 ];
 
 async function main() {

@@ -10,15 +10,15 @@ export default async function StaffLayout({ children }: { children: React.ReactN
   return (
     <div className="min-h-dvh">
       <header className="border-b border-white/10">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-4 text-sm">
-            <Link href="/staff" className="font-display tracking-[0.22em]">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
+          <div className="flex flex-wrap items-center gap-1 text-sm sm:gap-3">
+            <Link href="/staff" className="mr-2 inline-flex min-h-11 items-center font-display tracking-[0.22em]">
               LAYERLINE
             </Link>
-            <Link href="/staff" className="text-muted hover:text-ink">
+            <Link href="/staff" className="inline-flex min-h-11 items-center rounded-full px-3 text-muted hover:text-ink">
               Queue
             </Link>
-            <Link href="/staff/machines" className="text-muted hover:text-ink">
+            <Link href="/staff/machines" className="inline-flex min-h-11 items-center rounded-full px-3 text-muted hover:text-ink">
               Machines
             </Link>
           </div>

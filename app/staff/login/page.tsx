@@ -38,7 +38,7 @@ export default function StaffLoginPage() {
           type="password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
-          className="w-full rounded-2xl border border-white/10 bg-black/30 px-3 py-3 text-ink outline-none focus:border-cyan/50"
+          className="min-h-11 w-full rounded-2xl border border-white/10 bg-black/30 px-3 text-base text-ink outline-none focus:border-cyan/50"
         />
         <button type="submit" className="w-full rounded-full bg-white py-3 text-sm font-medium text-[#12141a]">
           Enter
