@@ -13,7 +13,8 @@ export type TemplateId =
   | "nameplate"
   | "coaster"
   | "sign"
-  | "profile_tag";
+  | "profile_tag"
+  | "scene";
 
 export type ContextScene =
   | "handlebar"
@@ -24,7 +25,8 @@ export type ContextScene =
   | "desk"
   | "tabletop"
   | "pipes"
-  | "panel";
+  | "panel"
+  | "shelf";
 
 export type TemplateMeta = {
   id: TemplateId;
@@ -144,6 +146,15 @@ export const CATALOG: Record<TemplateId, TemplateMeta> = {
     primaryLabel: "Width",
     context: "desk",
     defaults: { width_mm: 90, height_mm: 32, text: "Layerline", finish: "plain" },
+  },
+  scene: {
+    id: "scene",
+    title: "Custom design",
+    naturalProcess: "fdm",
+    primaryParam: "width_mm",
+    primaryLabel: "Width",
+    context: null,
+    defaults: { width_mm: 80, scale: 1, text: "" },
   },
 };
 

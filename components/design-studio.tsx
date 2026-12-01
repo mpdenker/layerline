@@ -162,6 +162,7 @@ export function DesignStudio({ job }: { job: PublicJob }) {
 }
 
 function titleOf(job: PublicJob): string {
+  if (typeof job.parameters.title === "string" && job.parameters.title) return job.parameters.title;
   if (job.template_id === "gopro_mount") return "GoPro handlebar mount";
   if (job.template_id === "nameplate") return "Nameplate";
   if (job.template_id === "coaster") return "Coaster";

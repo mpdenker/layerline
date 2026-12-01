@@ -1,4 +1,5 @@
 import { prisma } from "../db";
+import { asParams } from "../format";
 import { maybeOpenscad } from "../design/openscad";
 import type { TemplateId } from "../design/catalog";
 import { isTemplateId } from "../design/catalog";
@@ -59,7 +60,8 @@ export async function finishJob(jobId: string) {
   const job = await prisma.job.findUnique({ where: { id: jobId } });
   if (!job) return null;
   if (job.status !== "printing") throw new Error("Only a printing job can be marked done.");
-  const label = job.templateId?.replaceAll("_", " ") ?? "part";
+  const named = asParams(job.parameters).title;
+  const label = typeof named === "string" && named ? named.toLowerCase() : job.templateId?.replaceAll("_", " ") ?? "part";
   const message = `Your ${label} is ready for pickup at Layerline.`;
   await prisma.job.update({ where: { id: jobId }, data: { status: "ready_for_pickup" } });
   await prisma.notice.create({ data: { sessionId: job.sessionId, jobId, message } });

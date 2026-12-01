@@ -1,4 +1,5 @@
 import { CATALOG, isTemplateId, type Process, type TemplateId } from "./catalog";
+import { composePrompt, tweakScene } from "./compose";
 
 export type ParseResult = {
   templateId: TemplateId;
@@ -21,7 +22,8 @@ export function parsePrompt(prompt: string, override: Process | null): ParseResu
   const text = prompt.trim();
   const lower = text.toLowerCase();
   const templateId = detectTemplate(lower);
-  const generic = templateId === "bracket" && !/\bbracket\b|\bshelf\b|\bmount\b/.test(lower);
+  if (templateId === "scene") return composePrompt(text, override);
+  const generic = false;
   const meta = CATALOG[templateId];
   const params: Record<string, string | number> = { ...meta.defaults };
   applyDimensions(templateId, text, params);
@@ -43,6 +45,7 @@ export function applyTweak(
   params: Record<string, string | number>,
   message: string,
 ): Record<string, string | number> {
+  if (templateId === "scene") return tweakScene(params, message);
   const next = { ...params };
   const meta = CATALOG[templateId];
   const mm = message.match(/(\d+(?:\.\d+)?)\s*mm/i);
@@ -74,17 +77,20 @@ function specificParam(templateId: TemplateId, message: string): string | null {
 function detectTemplate(lower: string): TemplateId {
   if (/gopro|action cam|handlebar/.test(lower)) return "gopro_mount";
   if (/coaster/.test(lower)) return "coaster";
-  if (/nameplate|name plate|plaque/.test(lower)) return "nameplate";
-  if (/\bsign\b|paddle/.test(lower)) return "sign";
-  if (/miniature|figurine|\bmini\b|wizard|dragon|bust|cosplay|dice tower/.test(lower)) return "mini_figure";
-  if (/knob|dial/.test(lower)) return "knob";
-  if (/hook|hanger/.test(lower)) return "hook";
-  if (/enclosure|project box|housing/.test(lower)) return "enclosure";
-  if (/clip/.test(lower)) return "clip";
-  if (/adapter|spacer|bushing/.test(lower)) return "adapter";
-  if (/bracket|shelf|mount/.test(lower)) return "bracket";
-  if (/engrave|acrylic|plywood|walnut|birch|name /.test(lower)) return "nameplate";
-  return "bracket";
+  if (/\b(knob|dial)\b/.test(lower)) return "knob";
+  if (/\b(hook|hanger)\b/.test(lower)) return "hook";
+  if (/\b(enclosure|project box|housing)\b/.test(lower)) return "enclosure";
+  if (/\bclip\b/.test(lower)) return "clip";
+  if (/\b(adapter|spacer|bushing)\b/.test(lower)) return "adapter";
+  if (/\bbracket\b/.test(lower)) return "bracket";
+  if (/\b(miniature|\bmini\b|bust|dice tower)\b/.test(lower)) return "mini_figure";
+  if (/\bwizard\b/.test(lower) && /\b(mini|miniature|tabletop|\d+\s*mm)\b/.test(lower)) return "mini_figure";
+  if (/(nameplate|name plate)/.test(lower) && !/(logo|emblem|crest|shelf stand)/.test(lower)) return "nameplate";
+  if (/\bplaque\b/.test(lower) && !/(logo|emblem|crest|shelf|stand|raised)/.test(lower)) return "nameplate";
+  if (/\b(sign|paddle)\b/.test(lower) && !/(logo|emblem|crest)/.test(lower)) return "sign";
+  if (/engrave/.test(lower) && /(acrylic|plywood|walnut|birch|wood)/.test(lower)) return "nameplate";
+  if (/\bmount\b/.test(lower) && !/logo|emblem|crest|sign|plaque|phone|figurine/.test(lower)) return "bracket";
+  return "scene";
 }
 
 function applyDimensions(templateId: TemplateId, text: string, params: Record<string, string | number>) {

@@ -198,6 +198,25 @@ export function rotateX(mesh: Mesh, radians: number): Mesh {
   return { positions, indices: mesh.indices.slice() };
 }
 
+export function rotateZ(mesh: Mesh, radians: number): Mesh {
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const positions = mesh.positions.slice();
+  for (let i = 0; i < positions.length; i += 3) {
+    const x = positions[i];
+    const y = positions[i + 1];
+    positions[i] = x * cos - y * sin;
+    positions[i + 1] = x * sin + y * cos;
+  }
+  return { positions, indices: mesh.indices.slice() };
+}
+
+export function scaleMesh(mesh: Mesh, factor: number): Mesh {
+  if (factor === 1) return mesh;
+  const positions = mesh.positions.map((value) => value * factor);
+  return { positions, indices: mesh.indices.slice() };
+}
+
 /** Place a Z-aligned mesh onto X or Y. */
 export function along(mesh: Mesh, axis: "x" | "y" | "z"): Mesh {
   if (axis === "z") return mesh;

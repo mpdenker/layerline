@@ -16,10 +16,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     if (job) {
       const params = asParams(job.parameters);
       const meta = job.templateId && isTemplateId(job.templateId) ? CATALOG[job.templateId] : null;
-      const primary = meta ? params[meta.primaryParam] : null;
+      const primary = meta && job.templateId !== "scene" ? params[meta.primaryParam] : null;
+      const named = typeof params.title === "string" && params.title ? params.title : null;
       editJob = {
         id: job.id,
-        summary: `${meta?.title ?? "Design"}${primary ? ` · ${meta?.primaryLabel} ${primary} mm` : ""}`,
+        summary: named ?? `${meta?.title ?? "Design"}${primary ? ` · ${meta?.primaryLabel} ${primary} mm` : ""}`,
       };
       conversationId = job.conversationId;
     }

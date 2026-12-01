@@ -14,10 +14,15 @@ export function customerCopy(job: PublicJob): string {
       : job.process === "resin"
         ? `${(job.volume_ml ?? 0).toFixed(1)} mL`
         : `${(job.mass_g ?? 0).toFixed(1)} g`;
-  return [lead(job), "", job.process_reason ?? "", "", `Quote ${money(job.quote_amount)} · ${qty} · ${job.estimated_minutes} min.`, "Open the model to orbit it. The quote lists every assumption."].join("\n");
+  return [lead(job), "", job.process_reason ?? "", "", `Quote ${money(job.quote_amount)} · ${qty} · ${job.estimated_minutes} min.`, "Open the model to orbit it. Tell me what to change — the words, the size, or the process — and I'll revise it."].join("\n");
 }
 
 function lead(job: PublicJob): string {
+  const custom = typeof job.parameters.lead === "string" ? job.parameters.lead.trim() : "";
+  if (custom) {
+    const disclaimer = typeof job.parameters.disclaimer === "string" ? job.parameters.disclaimer.trim() : "";
+    return disclaimer ? `${custom} ${disclaimer}` : custom;
+  }
   if (job.template_id === "gopro_mount") {
     return `I'll design a slide-on collar for a ${job.parameters.bar_diameter_mm} mm bar, with a short arm and a three-finger camera plate.`;
   }
