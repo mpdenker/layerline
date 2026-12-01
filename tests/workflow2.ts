@@ -9,6 +9,7 @@ import { machineCatalog, planSchedule } from "../lib/scheduling/schedule";
 import { seedDemo } from "../prisma/seed";
 import { applyScheduleCallback } from "../lib/webhooks/apply";
 import { dispatchJobAccepted } from "../lib/webhooks/dispatch";
+import { signWebhookBody, signedWebhookRequest } from "../lib/webhooks/sign";
 import { GET as listMachines } from "../app/api/machines/route";
 import { PATCH as schedulePatch } from "../app/api/jobs/[id]/schedule/route";
 
@@ -52,6 +53,17 @@ async function acceptedJob(input: {
 }
 
 export async function runWorkflow2Tests() {
+  const raw = '{"event":"job.accepted","event_id":"evt_test"}';
+  assert.equal(
+    signWebhookBody(raw, "test-secret", 1764547200),
+    "t=1764547200,v1=552acc6d66fa800ef80afde5c0a99c546066656cdac93b4178f834d212ee1d92",
+  );
+  const signed = signedWebhookRequest({ event: "job.accepted", event_id: "evt_test" }, "test-secret", 1764547200);
+  assert.equal(signed.rawBody, raw);
+  assert.equal(signed.headers["content-type"], "application/json");
+  assert.equal(signed.headers["X-Layerline-Signature"], signWebhookBody(signed.rawBody, "test-secret", 1764547200));
+  assert.equal("X-Layerline-Webhook-Secret" in signed.headers, false);
+
   assert.equal(bedFits({ bedXmm: 250, bedYmm: 210, bedZmm: 220 }, { x: 200, y: 240, z: 20 }), true);
   assert.equal(bedFits({ bedXmm: 250, bedYmm: 210, bedZmm: 220 }, { x: 240, y: 240, z: 20 }), false);
   assert.equal(bedFits({ bedXmm: 350, bedYmm: 350, bedZmm: 340 }, { x: 200, y: 200, z: 400 }), false);

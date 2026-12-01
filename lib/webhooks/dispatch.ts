@@ -4,6 +4,7 @@ import { realizeDesign } from "../design/pipeline";
 import { leaveUnscheduled, planSchedule, unfitReason } from "../scheduling/schedule";
 import { applyDesignCallback, applyScheduleCallback } from "./apply";
 import { buildJobCreated, buildSchedulePayload } from "./payloads";
+import { signedWebhookRequest } from "./sign";
 import { interpretPrompt } from "../jobs/interpret";
 
 export async function dispatchJobCreated(jobId: string): Promise<void> {
@@ -83,14 +84,12 @@ async function dispatchSchedule(
 }
 
 async function postWebhook(url: string, payload: unknown, jobId: string): Promise<void> {
+  const signed = signedWebhookRequest(payload, process.env.LAYERLINE_WEBHOOK_SECRET ?? "");
   try {
     const response = await fetch(url, {
       method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "X-Layerline-Webhook-Secret": process.env.LAYERLINE_WEBHOOK_SECRET ?? "",
-      },
-      body: JSON.stringify(payload),
+      headers: signed.headers,
+      body: signed.rawBody,
       signal: AbortSignal.timeout(15_000),
     });
     if (!response.ok) {
