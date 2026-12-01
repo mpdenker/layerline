@@ -1,0 +1,192 @@
+// Layerline schema. Stable contract — additive changes only after this lands.
+// SQLite locally. Switch provider to "postgresql" for deploy (see README).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// Customer fabrication request.
+/// Status: received → designing → quoted → accepted → queued → printing → ready_for_pickup
+/// plus failed and cancelled.
+model Job {
+  id               String   @id @default(cuid())
+  sessionId        String
+  conversationId   String?
+  conversation     Conversation? @relation(fields: [conversationId], references: [id])
+
+  prompt           String
+  /// received | designing | quoted | accepted | queued | printing | ready_for_pickup | failed | cancelled
+  status           String
+
+  /// fdm | resin | laser, null until design callback
+  process          String?
+  processReason    String?
+  /// Customer-forced process. Null means auto.
+  processOverride  String?
+
+  templateId       String?
+  /// Template parameters (mm, text, finish, …). JSON object.
+  parameters       Json?
+
+  /// Laser SVG markup. Null for FDM/resin unless a file was also generated.
+  svgSource        String?
+  /// Binary STL. Null for pure laser jobs that only have SVG, and before design.
+  stlData          Bytes?
+
+  /// Part bounding box in millimetres. Axis-aligned, as designed (Z is height off the bed).
+  bboxXmm          Float?
+  bboxYmm          Float?
+  bboxZmm          Float?
+
+  massG            Float?
+  volumeMl         Float?
+  cutAreaCm2       Float?
+  estimatedMinutes Float?
+
+  materialId       String?
+  material         Material? @relation(fields: [materialId], references: [id])
+
+  materialCost     Float?
+  machineCost      Float?
+  handlingCost     Float?
+  markup           Float?
+  minimumOrder     Float?
+  quoteAmount      Float?
+  /// string[] of labeled assumptions
+  assumptions      Json?
+  /// { label, detail, amount }[] shown on the quote
+  quoteLines       Json?
+  printabilityNotes String?
+
+  machineId        String?
+  machine          Machine? @relation(fields: [machineId], references: [id])
+  scheduledStart   DateTime?
+  scheduledEnd     DateTime?
+
+  inCart           Boolean  @default(false)
+  designApprovedAt DateTime?
+  failureReason    String?
+
+  /// Last design callback event_id that committed. See WebhookEvent for the full set.
+  designEventId    String?
+  /// Last schedule callback event_id that committed.
+  scheduleEventId  String?
+
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  events           JobEvent[]
+  notices          Notice[]
+
+  @@index([sessionId, createdAt])
+  @@index([status])
+  @@index([machineId])
+  @@index([conversationId])
+}
+
+/// Shop machine. printerApiUrl and printerApiKey are nullable bridge fields.
+model Machine {
+  id            String   @id @default(cuid())
+  name          String
+  /// fdm | resin | laser
+  type          String
+  /// Bed or sheet size, millimetres. For laser, bedZmm is the max sheet thickness.
+  bedXmm        Float
+  bedYmm        Float
+  bedZmm        Float
+  /// online | offline
+  status        String   @default("online")
+  printerApiUrl String?
+  printerApiKey String?
+  /// octoprint | moonraker | prusalink, or null when the bridge is not configured
+  printerKind   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  jobs          Job[]
+}
+
+/// Pricing is data. Quote math reads this table; it does not hardcode rates.
+model Material {
+  id                 String  @id
+  /// fdm | resin | laser
+  process            String
+  name               String
+  /// g | ml | cm2
+  unit               String
+  ratePerUnit        Float
+  machineRatePerHour Float
+  handlingFee        Float
+  markup             Float
+  minimumOrder       Float
+  /// g/cm³ for filament or resin. Null for sheet goods.
+  density            Float?
+  /// Shown on the quote when set (placeholder rates, finish notes).
+  assumption         String?
+  isDefault          Boolean @default(false)
+  jobs               Job[]
+}
+
+model JobEvent {
+  id        String   @id @default(cuid())
+  jobId     String
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  /// status_change | design_callback | schedule_callback | webhook_dispatch | process_override | cart | checkout | cancel | design_approved | reprint | machine_override | print_start | print_failed | ready | design_error | notice
+  type      String
+  /// customer | staff | bot | system
+  actor     String
+  reason    String?
+  payload   Json?
+  createdAt DateTime @default(now())
+
+  @@index([jobId, createdAt])
+}
+
+/// Idempotency ledger. eventId is the webhook event_id. A second apply is a no-op.
+model WebhookEvent {
+  eventId   String   @id
+  jobId     String
+  /// design | schedule
+  kind      String
+  createdAt DateTime @default(now())
+}
+
+model Conversation {
+  id        String    @id @default(cuid())
+  sessionId String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  messages  Message[]
+  jobs      Job[]
+
+  @@index([sessionId, updatedAt])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  /// user | assistant
+  role           String
+  content        String
+  jobId          String?
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+model Notice {
+  id        String   @id @default(cuid())
+  sessionId String
+  jobId     String
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  message   String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([sessionId, createdAt])
+}
