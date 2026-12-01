@@ -5,7 +5,7 @@ import { CATALOG, isTemplateId, type Process, type TemplateId } from "../design/
 import { realizeDesign, type DesignDraft } from "../design/pipeline";
 import { parsePrompt, reasonFor, type ParseResult } from "../design/parse";
 import { bedFits } from "../design/pipeline";
-import { planSchedule } from "../scheduling/schedule";
+import { leaveUnscheduled, planSchedule, unfitReason } from "../scheduling/schedule";
 
 export type CallbackResult = {
   ok: boolean;
@@ -161,10 +161,8 @@ export async function applyScheduleCallback(jobId: string, body: ScheduleBody): 
   if (!machineId || !start || !end) {
     const plan = await planSchedule(job, { preferMachineId: machineId });
     if ("error" in plan) {
-      await prisma.jobEvent.create({
-        data: { jobId, type: "schedule_callback", actor: "bot", reason: "No online machine fits this part.", payload: { event_id: body.event_id, error: plan.error } },
-      });
-      return { ok: false, error: plan.error, event_id: body.event_id, job_id: jobId, status: job.status, statusCode: 422 };
+      await leaveUnscheduled(jobId, unfitReason(job, plan.error), body.event_id);
+      return { ok: false, error: plan.error, event_id: body.event_id, job_id: jobId, status: "failed", statusCode: 422 };
     }
     machineId = plan.machineId;
     start = plan.scheduledStart;

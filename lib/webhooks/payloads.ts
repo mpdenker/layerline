@@ -66,7 +66,13 @@ export type JobFailedPayload = {
 };
 
 function origin(): string {
-  return (process.env.APP_BASE_URL || "http://localhost:3000").replace(/\/$/, "");
+  const explicit = process.env.APP_BASE_URL?.trim();
+  if (explicit) return explicit.replace(/\/$/, "");
+  const production = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (production) return `https://${production.replace(/^https?:\/\//, "").replace(/\/$/, "")}`;
+  const preview = process.env.VERCEL_URL?.trim();
+  if (preview) return `https://${preview.replace(/^https?:\/\//, "").replace(/\/$/, "")}`;
+  return "http://localhost:3000";
 }
 
 function callback(jobId: string, leaf: "design" | "schedule") {

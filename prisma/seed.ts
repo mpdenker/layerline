@@ -1,7 +1,5 @@
 import { PrismaClient } from "@prisma/client";
 
-const prisma = new PrismaClient();
-
 const materials = [
   {
     id: "pla",
@@ -66,29 +64,40 @@ const machines = [
   { name: "Voron 2.4", type: "fdm", bedXmm: 350, bedYmm: 350, bedZmm: 340, status: "online", printerKind: "moonraker" },
   { name: "Ender-3 V2", type: "fdm", bedXmm: 220, bedYmm: 220, bedZmm: 250, status: "offline", printerKind: "octoprint" },
   { name: "Elegoo Saturn 4", type: "resin", bedXmm: 218.88, bedYmm: 122.88, bedZmm: 220, status: "online", printerKind: null },
-  { name: "Photon Mono", type: "resin", bedXmm: 130, bedYmm: 80, bedZmm: 165, status: "offline", printerKind: null },
+  { name: "Photon Mono", type: "resin", bedXmm: 130, bedYmm: 80, bedZmm: 165, status: "online", printerKind: null },
   { name: "xTool P2", type: "laser", bedXmm: 600, bedYmm: 305, bedZmm: 12, status: "online", printerKind: null },
-  { name: "Diode laser", type: "laser", bedXmm: 400, bedYmm: 400, bedZmm: 6, status: "offline", printerKind: null },
+  { name: "Diode laser", type: "laser", bedXmm: 400, bedYmm: 400, bedZmm: 6, status: "online", printerKind: null },
 ];
 
-async function main() {
+/** Insert demo rows that are missing. Never updates or deletes, so a redeploy cannot reset the shop. */
+export async function seedDemo(prisma: PrismaClient) {
+  let materialsCreated = 0;
+  let machinesCreated = 0;
   for (const material of materials) {
-    await prisma.material.upsert({ where: { id: material.id }, update: material, create: material });
+    const existing = await prisma.material.findUnique({ where: { id: material.id }, select: { id: true } });
+    if (existing) continue;
+    await prisma.material.create({ data: material });
+    materialsCreated += 1;
   }
   for (const machine of machines) {
-    const existing = await prisma.machine.findFirst({ where: { name: machine.name } });
-    if (existing) {
-      await prisma.machine.update({ where: { id: existing.id }, data: machine });
-    } else {
-      await prisma.machine.create({ data: machine });
-    }
+    const existing = await prisma.machine.findFirst({ where: { name: machine.name }, select: { id: true } });
+    if (existing) continue;
+    await prisma.machine.create({ data: machine });
+    machinesCreated += 1;
   }
+  console.log(`seed: created ${materialsCreated} materials and ${machinesCreated} machines; left existing rows alone.`);
+  return { materialsCreated, machinesCreated };
 }
 
-main()
-  .then(() => prisma.$disconnect())
-  .catch(async (error) => {
-    console.error(error);
-    await prisma.$disconnect();
-    process.exit(1);
-  });
+const invokedDirectly = process.argv[1]?.includes("seed.ts") || process.argv[1]?.endsWith("/seed");
+
+if (invokedDirectly) {
+  const prisma = new PrismaClient();
+  seedDemo(prisma)
+    .then(() => prisma.$disconnect())
+    .catch(async (error) => {
+      console.error(error);
+      await prisma.$disconnect();
+      process.exit(1);
+    });
+}
