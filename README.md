@@ -60,7 +60,7 @@ Edit a design from the 3D page (“make it 40mm”) and it regenerates.
 | `DIRECT_URL` | no | Direct Postgres URL for `prisma db push` when `DATABASE_URL` is pooled. `POSTGRES_URL_NON_POOLING` is an alias. |
 | `SEED_ON_BUILD` | no | Vercel only. Unset or `1` inserts missing demo rows. `0` skips the seed. |
 | `STAFF_PASSWORD` | yes | Shared staff password. |
-| `LAYERLINE_WEBHOOK_SECRET` | yes for callbacks | Shared secret. Header `X-Layerline-Webhook-Secret`. |
+| `LAYERLINE_WEBHOOK_SECRET` | yes for callbacks | Shared secret. Inbound header `X-Layerline-Webhook-Secret`. Outbound HMAC `X-Layerline-Signature`. |
 | `DESIGN_WEBHOOK_URL` | no | `job.created` POST target. Empty = local design fallback. |
 | `SCHEDULE_WEBHOOK_URL` | no | `job.accepted` and `job.failed` POST target. Empty = local scheduler. |
 | `APP_BASE_URL` | no | Origin written into `callback.url`. Defaults to `http://localhost:3000`. |
@@ -134,19 +134,25 @@ This is the stable interface for Grok Bot routines. Code: `lib/webhooks/payloads
 
 ### Auth
 
-Every outbound POST and every inbound PATCH sends:
+Inbound `PATCH` callbacks send the shared secret itself. The comparison is constant-time. Missing or wrong secret → `401`:
 
 ```
 X-Layerline-Webhook-Secret: <LAYERLINE_WEBHOOK_SECRET>
 ```
 
-The comparison is constant-time. Missing or wrong secret → `401`:
-
 ```json
 { "ok": false, "error": "unauthorized" }
 ```
 
-There is no HMAC. The value is the shared secret itself.
+Outbound `job.*` POSTs do not send that header. The receiver is a third-party URL, and a copy of the secret in the request would let that host call `PATCH /design` and `PATCH /schedule`. The routine already has `LAYERLINE_WEBHOOK_SECRET` configured, so it can verify the signature and call back without us handing the secret over.
+
+Every outbound POST is `content-type: application/json`. The body bytes are exactly `JSON.stringify` of the payload, and those same bytes are what the signature covers:
+
+```
+X-Layerline-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">
+```
+
+`t` is Unix time in seconds. The HMAC key is `LAYERLINE_WEBHOOK_SECRET`, the message is the UTF-8 string `t` + `.` + the raw body, and `v1` is lowercase hex. A known vector is secret `test-secret`, `t=1764547200`, body `{"event":"job.accepted","event_id":"evt_test"}`, `v1=552acc6d66fa800ef80afde5c0a99c546066656cdac93b4178f834d212ee1d92`.
 
 ### Idempotency
 
@@ -299,7 +305,20 @@ Both use one shape. `failure` is `null` on accept.
 }
 ```
 
-`machines` includes every machine, online and offline. `busy_until` is the latest `scheduledEnd` of that machine’s `queued` or `printing` jobs, or `null`.
+An external scheduler can pick a machine from this body alone:
+
+| Need | Field |
+| --- | --- |
+| Event id to echo | `event_id` |
+| Job | `job.id` |
+| Process / machine type | `job.process` (`fdm`, `resin`, or `laser`) |
+| Part size | `job.bbox_mm` (`x`, `y`, `z` in millimetres) |
+| Duration | `job.estimated_minutes` |
+| Failed machine and reason | `failure.previous_machine_id` and `failure.reason` on `job.failed` only. `failure` is `null` on `job.accepted`. |
+| Where to book it | `callback.url` (`PATCH` that path with the same `event_id`) |
+| Which machine is free | `machines[]`: `id`, `type`, `status`, `bed_mm`, `busy_until` |
+
+`machines` includes every machine, online and offline. `busy_until` is the latest `scheduledEnd` of that machine’s `queued` or `printing` jobs, or `null`. Slot the next job at `busy_until` when it is in the future, otherwise at the current time. Only an online machine of `job.process` whose bed fits `job.bbox_mm` is legal.
 
 A part fits a machine when Z ≤ bed Z and X/Y fit in either rotation. Laser `bedZmm` is the maximum sheet thickness.
 

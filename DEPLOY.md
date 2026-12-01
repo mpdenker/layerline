@@ -29,7 +29,7 @@ Run it twice. One value is `STAFF_PASSWORD`, the other is `LAYERLINE_WEBHOOK_SEC
 | `DATABASE_URL` | Postgres URL. Use the non-pooling Neon string when one URL serves both the build and the app. Append `?sslmode=require&connection_limit=1` if those params are not already present. |
 | `DIRECT_URL` | Optional. Direct (non-pooling) URL when `DATABASE_URL` is a pooled Neon / Vercel string. The build runs `prisma db push` and the seed against this URL. `POSTGRES_URL_NON_POOLING` is accepted as an alias. |
 | `STAFF_PASSWORD` | Output of `openssl rand -base64 24`. This is the shared shop-floor password. |
-| `LAYERLINE_WEBHOOK_SECRET` | A second `openssl rand -base64 24`. Sent as `X-Layerline-Webhook-Secret`. |
+| `LAYERLINE_WEBHOOK_SECRET` | A second `openssl rand -base64 24`. Inbound callbacks send it as `X-Layerline-Webhook-Secret`. Outbound `job.*` posts sign the raw JSON body as `X-Layerline-Signature` and do not send the secret. |
 | `APP_BASE_URL` | Public origin, no trailing slash, for example `https://layerline.vercel.app`. Webhook `callback.url` is built from this. If it is unset, the app falls back to `https://$VERCEL_PROJECT_PRODUCTION_URL`, then `https://$VERCEL_URL`. Set it explicitly so callbacks stay on the production host. |
 | `PRINTER_BRIDGE_MODE` | `simulated`. Vercel cannot reach a slicer binary. Start print still moves a queued job to printing. |
 | `LAYERLINE_DISABLE_OPENSCAD` | `1`. OpenSCAD is not on the Vercel image. Design and quote use the JS mesh and SVG plate builders instead. |
