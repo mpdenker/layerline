@@ -18,7 +18,7 @@ export function DesignStudio({ job }: { job: PublicJob }) {
   const cancellable = ["received", "designing", "quoted", "accepted", "queued"].includes(job.status);
   const color =
     job.parameters.finish === "walnut"
-      ? "#6b4228"
+      ? "#c4895a"
       : job.material_id === "acrylic"
         ? "#b7e6f6"
         : job.material_id === "birch"
@@ -58,6 +58,8 @@ export function DesignStudio({ job }: { job: PublicJob }) {
             roughness={job.process === "resin" ? 0.22 : 0.4}
             context={job.context}
             params={job.parameters}
+            bbox={job.bbox_mm}
+            process={job.process}
           />
         ) : (
           <div className="grid h-[52vh] place-items-center rounded-[28px] border border-white/10 text-sm text-muted">
