@@ -6,6 +6,7 @@ import { startJob } from "../lib/jobs/staff";
 import { markFailed } from "../lib/jobs/service";
 import { startPrinter } from "../lib/printer/bridge";
 import { machineCatalog, planSchedule } from "../lib/scheduling/schedule";
+import { seedDemo } from "../prisma/seed";
 import { applyScheduleCallback } from "../lib/webhooks/apply";
 import { dispatchJobAccepted } from "../lib/webhooks/dispatch";
 import { GET as listMachines } from "../app/api/machines/route";
@@ -366,6 +367,25 @@ export async function runWorkflow2Tests() {
   } finally {
     process.env.PRINTER_BRIDGE_MODE = "simulated";
   }
+
+  const beforeSeed = await prisma.machine.count();
+  const beforeMaterials = await prisma.material.count();
+  const prusaRow = await prisma.machine.findFirstOrThrow({ where: { name: "Prusa MK4" } });
+  await prisma.machine.update({ where: { id: prusaRow.id }, data: { status: "offline" } });
+  await prisma.material.update({ where: { id: "pla" }, data: { ratePerUnit: 1.5 } });
+  const jobBeforeSeed = await prisma.job.count();
+  const firstSeed = await seedDemo(prisma);
+  const secondSeed = await seedDemo(prisma);
+  assert.equal(secondSeed.machinesCreated, 0);
+  assert.equal(secondSeed.materialsCreated, 0);
+  assert.ok(firstSeed.machinesCreated > 0);
+  assert.equal(await prisma.machine.count(), beforeSeed + firstSeed.machinesCreated);
+  assert.equal(await prisma.material.count(), beforeMaterials);
+  assert.equal((await prisma.machine.findUniqueOrThrow({ where: { id: prusaRow.id } })).status, "offline");
+  assert.equal((await prisma.material.findUniqueOrThrow({ where: { id: "pla" } })).ratePerUnit, 1.5);
+  assert.equal(await prisma.job.count(), jobBeforeSeed);
+  await prisma.machine.update({ where: { id: prusaRow.id }, data: { status: "online" } });
+  await prisma.material.update({ where: { id: "pla" }, data: { ratePerUnit: 0.025 } });
 
   const simulated = await startPrinter(
     { name: "Prusa MK4", printerApiUrl: null, printerApiKey: null, printerKind: null },

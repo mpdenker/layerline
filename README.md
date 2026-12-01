@@ -56,7 +56,9 @@ Edit a design from the 3D page (“make it 40mm”) and it regenerates.
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `DATABASE_URL` | yes | `file:./dev.db` locally. Postgres URL in production. |
+| `DATABASE_URL` | yes | `file:./dev.db` locally. Postgres URL on Vercel. |
+| `DIRECT_URL` | no | Direct Postgres URL for `prisma db push` when `DATABASE_URL` is pooled. `POSTGRES_URL_NON_POOLING` is an alias. |
+| `SEED_ON_BUILD` | no | Vercel only. Unset or `1` inserts missing demo rows. `0` skips the seed. |
 | `STAFF_PASSWORD` | yes | Shared staff password. |
 | `LAYERLINE_WEBHOOK_SECRET` | yes for callbacks | Shared secret. Header `X-Layerline-Webhook-Secret`. |
 | `DESIGN_WEBHOOK_URL` | no | `job.created` POST target. Empty = local design fallback. |
@@ -435,20 +437,15 @@ Laser plates are real SVG (cut outline + glyph paths from Inter). The viewer ext
 
 ## Deploy
 
-Vercel with hosted Postgres. The committed schema stays `provider = "sqlite"` so local dev and tests keep working. No model changes are required.
+The step-by-step checklist is `DEPLOY.md`: env vars, how to generate the staff password and webhook secret, `APP_BASE_URL`, `PRINTER_BRIDGE_MODE=simulated`, `LAYERLINE_DISABLE_OPENSCAD=1`, and the post-deploy smoke test.
 
-`npm run build` and `npm run db:push` run `scripts/prisma-cli.mjs`. When `DATABASE_URL` starts with `postgres://` or `postgresql://`, that script generates the client from a temporary copy of the schema whose datasource provider is `postgresql`. The file in git is not edited. The models only use types both engines accept (`Json`, `Bytes`, `Float`, `String`, `DateTime`).
+Vercel runs `npm run vercel-build` (`vercel.json`). That command requires a Postgres `DATABASE_URL`, generates the Prisma client with `provider = "postgresql"` from a temporary copy of the schema, runs `prisma db push` without `--accept-data-loss`, then seeds. The committed schema stays `sqlite` for local dev and tests. No model changes.
 
-```bash
-DATABASE_URL="postgresql://…" npm run db:push
-DATABASE_URL="postgresql://…" npm run db:seed
-```
+The seed inserts the four materials and the demo machines (two online of each type, plus one offline FDM machine) only when that id or name is missing. It never updates or deletes, so a redeploy cannot reset a machine or wipe jobs. Set `SEED_ON_BUILD=0` to skip it. Local `npm run build` does not push or seed.
 
-Seed loads the materials table and two machines of each type (FDM, resin, laser), plus one offline FDM machine so the board can demo online/offline. Run seed once against the hosted database before the first demo.
+`LAYERLINE_DISABLE_OPENSCAD=1` (or a missing `openscad` binary) still designs and quotes: FDM and resin use the JS mesh, laser uses the SVG plate. Leave the design and schedule webhook URLs empty and that work runs in the request.
 
-On Vercel, set `DATABASE_URL` for both build and runtime so `prisma generate` matches the database. Also set `STAFF_PASSWORD`, `LAYERLINE_WEBHOOK_SECRET`, and `APP_BASE_URL` to the public origin. Point `DESIGN_WEBHOOK_URL` and `SCHEDULE_WEBHOOK_URL` at the Grok Bot routines when they exist. Until then leave them empty and the in-process fallback runs inside the serverless function.
-
-OpenSCAD and the slicer are not on Vercel's image. Leave them uninstalled. The JS mesh / SVG path runs automatically, and `PRINTER_BRIDGE_MODE` stays `simulated`. Downloads read `stlData` / `svgSource` from the database. Live slicing needs a host with PrusaSlicer or OrcaSlicer on `PATH` and a tunneled printer; that is not the Vercel function.
+OpenSCAD and the slicer are not on Vercel's image. Live slicing needs a host with PrusaSlicer or OrcaSlicer on `PATH` and a tunneled printer.
 
 ## Tests
 

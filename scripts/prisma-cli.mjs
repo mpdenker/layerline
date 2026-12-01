@@ -1,11 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { isPostgresUrl, loadEnvFile } from "./load-env.mjs";
 
 loadEnvFile();
 
 const url = process.env.DATABASE_URL ?? "";
-const postgres = /^postgres(ql)?:/i.test(url);
+const postgres = isPostgresUrl(url);
 const schemaPath = path.join(process.cwd(), "prisma", "schema.prisma");
 let schema = schemaPath;
 let cleanup = () => {};
@@ -32,21 +33,3 @@ const result = spawnSync("npx", ["prisma", ...args, "--schema", schema], {
 });
 cleanup();
 process.exit(result.status ?? 1);
-
-function loadEnvFile() {
-  const file = path.join(process.cwd(), ".env");
-  if (!existsSync(file)) return;
-  for (const line of readFileSync(file, "utf8").split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    const eq = trimmed.indexOf("=");
-    if (eq === -1) continue;
-    const key = trimmed.slice(0, eq).trim();
-    if (process.env[key]) continue;
-    let value = trimmed.slice(eq + 1).trim();
-    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-      value = value.slice(1, -1);
-    }
-    process.env[key] = value;
-  }
-}

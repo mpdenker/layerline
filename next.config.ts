@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["opentype.js"],
+  serverExternalPackages: ["@prisma/client", "opentype.js"],
 };
 
 export default nextConfig;
